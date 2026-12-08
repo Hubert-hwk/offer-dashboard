@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>截图夹具</title>
+  <link rel="stylesheet" href="../styles.css">
+  <script>
+    // 在首帧之前决定主题，避免运行时切换导致的重绘差异
+    if (location.hash.indexOf('light') >= 0) document.documentElement.setAttribute('data-theme', 'light');
+    if (location.hash.indexOf('dark') >= 0) document.documentElement.setAttribute('data-theme', 'dark');
+  </script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3.5" y="4" width="17" height="16" rx="3"></rect>
+          <path d="M7.5 9h9M7.5 13h9M7.5 17h5"></path>
+        </svg>
+      </div>
+      <div class="brand-text"><h1>Offer 对比看板</h1><p>算清税后、奖金区间与时薪，再做决定</p></div>
+    </div>
+    <div class="header-actions">
+      <button id="btn-theme" class="btn icon-btn" type="button">
+        <span class="theme-icon" aria-hidden="true">◐</span><span class="theme-label">系统</span>
+      </button>
+      <button id="btn-add" class="btn primary" type="button">+ 添加 Offer</button>
+      <button id="btn-export" class="btn ghost" type="button">导出 JSON</button>
+      <button id="btn-import" class="btn ghost" type="button">导入 JSON</button>
+      <input id="import-file" type="file" hidden>
+    </div>
+  </header>
+  <nav class="tabs" aria-label="主导航">
+    <button class="tab active" data-tab="list" aria-current="page" type="button">Offer 列表</button>
+    <button class="tab" data-tab="compare" type="button">对比看板</button>
+    <button class="tab" data-tab="insight" type="button">决策分析</button>
+    <button class="tab" data-tab="settings" type="button">设置</button>
+  </nav>
+  <main id="app" class="app-main" tabindex="-1"></main>
+  <div id="toast" class="toast" popover="manual" role="status" aria-live="polite"></div>
+  <div id="modal-root"></div>
+
+  <script>
+    // 截图夹具：预置三份 offer，检查列表 / 详情 / 对比 / 深色的视觉效果
+    document.startViewTransition = undefined;
+    const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+    const payload = {
+      app: 'offer-dashboard', version: '2.0.0',
+      offers: [
+        {
+          id: 'fixture-a', company: '示例公司 A', title: '高级后端工程师', level: 'P6', city: '杭州',
+          department: '示例部门', manager: '技术负责人', workMode: 'hybrid',
+          flexNote: '每周 3 天到岗，弹性上下班', workContent: '业务中台服务端开发。',
+          interviewRounds: '4 轮', interviewNotes: '流程清晰，面试偏工程实践。',
+          deadline: day(15), status: 'offered',
+          comp: {
+            monthlyBase: 38000, salaryMonths: 14,
+            bonusMode: 'coefficient', bonusRatioPct: 10,
+            bonusPersonalMin: 0.7, bonusPersonalMid: 1, bonusPersonalMax: 1.3,
+            bonusDeptMin: 1, bonusDeptMid: 1.5, bonusDeptMax: 2,
+            signOn: 30000, signOnInstallments: 0, signOnClawbackYears: 1,
+            probationMonths: 3, probationPayPercent: 100, raisePct: 5, startYear: 2027, startMonth: 7,
+            bonusCycleStartMonth: 1, bonusPayLagMonths: 2,
+            growthScore: 4, stabilityScore: 4,
+            equityType: 'rsu', equityTotal: 120000, equityCurrency: 'CNY', equityFxRate: 7.2,
+            equityYears: 4, equityCliffYears: 1, vesting: [25, 25, 25, 25],
+            allowances: {
+              housing: { amount: 1000, unit: 'month', years: 1, kind: 'cashTax' },
+              meal: { amount: 25, unit: 'workday', years: 0, kind: 'voucher' },
+              transport: { amount: 0, unit: 'month', years: 0, kind: 'cashTax' },
+              phone: { amount: 0, unit: 'month', years: 0, kind: 'cashTax' },
+              other: { amount: 0, unit: 'month', years: 0, kind: 'cashTax' }
+            },
+            oneTimeAllowance: 0,
+            perksValue: 2000, housingFundPersonalPct: 12, housingFundCompanyPct: 12,
+            socialBaseMode: 'actual', socialBaseManual: 0,
+            sideInsurance: 'yes', sideInsuranceNote: '补充医疗',
+            vacationDays: 12, weeklyHours: 48, workHours: '9:30-18:30', overtime: '偶尔加班',
+            perks: { meal: true, shuttle: false, gym: true, checkup: true, snacks: true },
+            perksNote: '餐补 25/天、年度体检、健身补贴',
+            nonCompete: '', notes: '签字费转正后发放，1 年内离职按比例退还。'
+          }
+        },
+        {
+          id: 'fixture-b', company: '示例公司 B', title: '服务端开发工程师', level: 'T8', city: '北京',
+          department: '示例业务线', manager: 'Tech Lead', workMode: 'onsite',
+          flexNote: '10-10-5', workContent: '推荐系统服务端。',
+          interviewRounds: '5 轮', interviewNotes: '流程快，偏算法与系统设计。',
+          deadline: day(6), status: 'offered',
+          comp: {
+            monthlyBase: 34000, salaryMonths: 16,
+            bonusMode: 'months', bonusMonths: 2,
+            signOn: 50000, signOnInstallments: 0, signOnClawbackYears: 1,
+            probationMonths: 3, probationPayPercent: 100, raisePct: 0, startYear: 2027, startMonth: 7,
+            growthScore: 4, stabilityScore: 3,
+            equityType: 'rsu', equityTotal: 160000, equityCurrency: 'CNY', equityFxRate: 7.2,
+            equityYears: 4, equityCliffYears: 1, vesting: [25, 25, 25, 25],
+            allowances: {
+              housing: { amount: 0, unit: 'month', years: 0, kind: 'cashTax' },
+              meal: { amount: 30, unit: 'workday', years: 0, kind: 'voucher' },
+              transport: { amount: 0, unit: 'month', years: 0, kind: 'cashTax' },
+              phone: { amount: 0, unit: 'month', years: 0, kind: 'cashTax' },
+              other: { amount: 0, unit: 'month', years: 0, kind: 'cashTax' }
+            },
+            oneTimeAllowance: 0, housingFundPersonalPct: 12, housingFundCompanyPct: 12,
+            socialBaseMode: 'actual', socialBaseManual: 0,
+            sideInsurance: 'yes', sideInsuranceNote: '补充医疗',
+            vacationDays: 8, weeklyHours: 60, workHours: '10-10-5', overtime: '经常加班',
+            perks: { meal: true, shuttle: true, gym: true, checkup: true, snacks: true },
+            perksNote: '免费三餐、班车、打车报销',
+            nonCompete: '离职后 3 个月竞业', notes: ''
+          }
+        },
+        {
+          id: 'fixture-c', company: '示例公司 C', title: '平台研发工程师', level: 'L5', city: '上海',
+          department: '示例平台部', manager: '—', workMode: 'onsite',
+          flexNote: '11-11-6', workContent: '交易平台研发。',
+          interviewRounds: '4 轮', interviewNotes: '强度大，现金占比高。',
+          deadline: '', status: 'pending',
+          comp: {
+            monthlyBase: 40000, salaryMonths: 15,
+            bonusMode: 'fixed', bonusFixed: 60000,
+            signOn: 80000, signOnInstallments: 0, signOnClawbackYears: 1,
+            probationMonths: 3, probationPayPercent: 100, raisePct: 0, startYear: 2027, startMonth: 7,
+            growthScore: 3, stabilityScore: 3,
+            equityType: 'rsu', equityTotal: 300000, equityCurrency: 'CNY', equityFxRate: 7.2,
+            equityYears: 4, equityCliffYears: 1, vesting: [25, 25, 25, 25],
+            allowances: {
+              housing: { amount: 0, unit: 'month', years: 0, kind: 'cashTax' },
+              meal: { amount: 0, unit: 'workday', years: 0, kind: 'voucher' },
+              transport: { amount: 0, unit: 'month', years: 0, kind: 'cashTax' },
+              phone: { amount: 0, unit: 'month', years: 0, kind: 'cashTax' },
+              other: { amount: 0, unit: 'month', years: 0, kind: 'cashTax' }
+            },
+            oneTimeAllowance: 0, housingFundPersonalPct: 7, housingFundCompanyPct: 7,
+            socialBaseMode: 'actual', socialBaseManual: 0,
+            sideInsurance: 'no', sideInsuranceNote: '',
+            vacationDays: 5, weeklyHours: 66, workHours: '11-11-6', overtime: '大小周',
+            perks: { meal: true, shuttle: false, gym: false, checkup: true, snacks: true },
+            perksNote: '包吃',
+            nonCompete: '离职后 6 个月竞业', notes: ''
+          }
+        }
+      ],
+      settings: { specialDeductionMonthly: 2000, basePreset: 'beijing2027', baseMin: 7270, baseMax: 36348, assumeSeparateBonusBeyondPolicy: true, workdaysPerYear: 250 }
+    };
+    localStorage.setItem('offer-dashboard.v1', JSON.stringify(payload));
+  </script>
+  <script src="../config.js"></script>
+  <script src="../util.js"></script>
+  <script src="../calc.js"></script>
+  <script src="../store.js"></script>
+  <script src="../insight.js"></script>
+  <script src="../ui.js"></script>
+  <script src="../app.js"></script>
+  <script>
+    (function () {
+      window.addEventListener('error', function (e) {
+        var p = document.createElement('pre');
+        p.id = 'err';
+        p.textContent = 'ERR: ' + e.message + ' @ ' + (e.filename || '') + ':' + e.lineno + '\n' + (e.error && e.error.stack || '');
+        document.body.appendChild(p);
+      });
+      const hash = location.hash.replace('#', '');
+      if (hash.indexOf('dark') >= 0) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+        document.getElementById('btn-theme').click();
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+      if (hash.indexOf('light') >= 0) {
+        document.documentElement.setAttribute('data-theme', 'light');
+      }
+      if (hash.indexOf('detail') >= 0) {
+        document.querySelector('.offer-card').click();
+      }
+      if (hash.indexOf('compare') >= 0) {
+        document.querySelector('.tabs [data-tab="compare"]').click();
+      }
+      if (hash.indexOf('insight') >= 0) {
+        document.querySelector('.tabs [data-tab="insight"]').click();
+      }
+      if (hash.indexOf('settings') >= 0) {
+        document.querySelector('.tabs [data-tab="settings"]').click();
+      }
+      if (hash.indexOf('editor') >= 0) {
+        document.querySelector('[data-action="edit"]').click();
+      }
+      if (hash.indexOf('debug') >= 0) {
+        const lines = [];
+        function dump(sel, label) {
+          const el = document.querySelector(sel);
+          if (!el) { lines.push(label + ': 缺失'); return; }
+          const cs = getComputedStyle(el);
+          lines.push(label + ' | bg=' + cs.backgroundColor + ' | color=' + cs.color +
+            ' | scheme=' + cs.colorScheme + ' | borderColor=' + cs.borderColor);
+        }
+        dump('html', 'html');
+        dump('#btn-theme', 'theme-btn');
+        dump('.btn.tiny', 'tiny-btn');
+        dump('.offer-card', 'card');
+        const pre = document.createElement('pre');
+        pre.id = 'dbg';
+        pre.textContent = lines.join('\n');
+        document.body.appendChild(pre);
+      }
+      if (hash.indexOf('optimistic') >= 0) {
+        document.querySelector('[data-action="scenario"][data-scenario="optimistic"]').click();
+      }
+    })();
+  </script>
+</body>
+</html>

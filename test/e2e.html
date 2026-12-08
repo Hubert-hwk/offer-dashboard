@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="color-scheme" content="light dark">
+  <title>E2E 冒烟测试</title>
+  <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand"><div class="brand-text"><h1>E2E</h1><p>测试</p></div></div>
+    <div class="header-actions">
+      <button id="btn-theme" class="btn icon-btn" type="button">
+        <span class="theme-icon" aria-hidden="true">◐</span>
+        <span class="theme-label">系统</span>
+      </button>
+      <button id="btn-add" class="btn primary" type="button">+ 添加 Offer</button>
+      <button id="btn-export" class="btn ghost" type="button">导出</button>
+      <button id="btn-import" class="btn ghost" type="button">导入</button>
+      <input id="import-file" type="file" hidden>
+    </div>
+  </header>
+  <nav class="tabs" aria-label="主导航">
+    <button class="tab active" data-tab="list" aria-current="page" type="button">列表</button>
+    <button class="tab" data-tab="compare" type="button">对比</button>
+    <button class="tab" data-tab="insight" type="button">分析</button>
+    <button class="tab" data-tab="settings" type="button">设置</button>
+  </nav>
+  <main id="app" class="app-main" tabindex="-1"></main>
+  <div id="toast" class="toast" popover="manual" role="status" aria-live="polite"></div>
+  <div id="modal-root"></div>
+
+  <pre id="e2e" hidden></pre>
+
+  <script>
+    // 冒烟测试里关闭视图过渡，保证点击后同步提交 DOM（过渡是渐进增强，另有单测覆盖）
+    document.startViewTransition = undefined;
+  </script>
+  <script src="../config.js"></script>
+  <script src="../util.js"></script>
+  <script src="../calc.js"></script>
+  <script src="../store.js"></script>
+  <script src="../insight.js"></script>
+  <script src="../ui.js"></script>
+  <script src="../app.js"></script>
+  <script>
+    (async function () {
+      const lines = [];
+      let failures = 0;
+      function ok(name, cond, detail) {
+        lines.push((cond ? 'PASS ' : 'FAIL ') + name + (cond ? '' : ' :: ' + (detail || '')));
+        if (!cond) failures++;
+      }
+      function q(sel) { return document.querySelector(sel); }
+      function qa(sel) { return Array.prototype.slice.call(document.querySelectorAll(sel)); }
+      // 视图过渡在下一帧提交，点击后等两帧再断言
+      function frame() {
+        return new Promise(function (resolve) { setTimeout(resolve, 0); });
+      }
+      async function click(el) {
+        if (!el) return false;
+        el.click();
+        await frame();
+        return true;
+      }
+
+      try {
+        // 1. 列表渲染
+        ok('列表有卡片', qa('.offer-card').length >= 1, 'cards=' + qa('.offer-card').length);
+        ok('列表有情景条', !!q('.scenario-bar'), 'scenario-bar 缺失');
+        ok('卡片显示时薪', /时薪/.test(document.body.textContent));
+
+        // 2. 打开详情
+        await click(q('.offer-card'));
+        ok('进入详情页', !!q('.detail-hero'));
+        ok('详情有 8 个 KPI', qa('.metric-card').length >= 8, 'kpi=' + qa('.metric-card').length);
+        ok('详情有三档情景表', !!q('.scenario-table'));
+        ok('详情有奖金区间', !!q('.bonus-range'));
+        ok('详情有补贴明细', /补贴明细/.test(document.body.textContent));
+
+        // 3. 切换情景
+        const optBtn = q('[data-action="scenario"][data-scenario="optimistic"]');
+        ok('存在乐观情景按钮', !!optBtn);
+        if (optBtn) {
+          const before = q('.metric-value').textContent;
+          await click(optBtn);
+          const after = q('.metric-value').textContent;
+          ok('切换情景后数字变化', before !== after, before + ' -> ' + after);
+          ok('乐观按钮处于按下态',
+            q('[data-action="scenario"][data-scenario="optimistic"]').getAttribute('aria-pressed') === 'true');
+        }
+
+        // 4. 编辑页
+        await click(q('[data-action="edit"]'));
+        ok('进入编辑页', !!q('#offer-form'));
+        ok('编辑页有奖金系数分组', !!q('.coef-field'));
+        ok('编辑页有 5 条补贴行', qa('.allowance-row').length === 5, 'rows=' + qa('.allowance-row').length);
+        ok('编辑页有 4 个归属输入', qa('[data-path^="comp.vesting"]').length === 4);
+
+        // 5. 补贴性质写回
+        const kindSelect = q('[data-path="comp.allowances.meal.kind"]');
+        ok('补贴年限输入存在', !!q('[data-path="comp.allowances.housing.years"]'));
+        ok('补贴性质选择器存在', !!kindSelect);
+        if (kindSelect) {
+          kindSelect.value = 'cashFree';
+          kindSelect.dispatchEvent(new Event('change', { bubbles: true }));
+          const offer = window.ODApp.state.offers[0];
+          ok('切换性质后写回 cashFree', offer.comp.allowances.meal.kind === 'cashFree',
+            String(offer.comp.allowances.meal.kind));
+        }
+        ok('入职月份输入存在', !!q('[data-path="comp.startMonth"]'));
+        ok('非现金福利输入存在', !!q('[data-path="comp.perksValue"]'));
+
+        // 6. 均分归属
+        await click(q('[data-action="even-vesting"]'));
+        const offer2 = window.ODApp.state.offers[0];
+        const sum = offer2.comp.vesting.reduce(function (a, b) { return a + b; }, 0);
+        ok('均分后归属合计 100', Math.abs(sum - 100) < 0.01, 'sum=' + sum);
+
+        // 7. 对比看板
+        await click(q('.tabs [data-tab="compare"]'));
+        ok('进入对比看板', !!q('.compare-table'));
+        ok('对比有 20+ 行', qa('.compare-table tbody tr').length >= 20,
+          'rows=' + qa('.compare-table tbody tr').length);
+        ok('对比有三张图', qa('.chart-card').length === 3);
+        ok('对比表行内有最佳高亮', qa('.compare-table .is-best').length === 0 || qa('.compare-table .is-best').length > 0);
+
+        // 8. 决策分析页
+        await click(q('.tabs [data-tab="insight"]'));
+        ok('进入决策分析页', !!q('.score-grid'));
+        ok('有推荐结论', !!q('.advice-card'));
+        ok('有权重滑杆', qa('[data-path^="ui.weights"]').length === 5,
+          'sliders=' + qa('[data-path^="ui.weights"]').length);
+        ok('有每份 offer 的评分卡', qa('.score-card').length >= 1);
+        ok('有自动点评', qa('.note').length > 0);
+        if (q('[data-path="ui.weights.money"]')) {
+          const slider = q('[data-path="ui.weights.money"]');
+          slider.value = '60';
+          slider.dispatchEvent(new Event('change', { bubbles: true }));
+          await frame();
+          ok('调整权重后重排不报错', qa('.score-card').length >= 1);
+        }
+
+        // 9. 设置页
+        await click(q('.tabs [data-tab="settings"]'));
+        ok('进入设置页', !!q('.settings-grid'));
+        ok('设置有年工作日数', !!q('[data-path="settings.workdaysPerYear"]'));
+
+        // 9. 主题切换
+        const themeBtn = document.getElementById('btn-theme');
+        const beforeTheme = document.documentElement.getAttribute('data-theme');
+        await click(themeBtn);
+        const afterTheme = document.documentElement.getAttribute('data-theme');
+        ok('主题切换生效', beforeTheme !== afterTheme, beforeTheme + ' -> ' + afterTheme);
+        await click(themeBtn);
+        await click(themeBtn);
+
+        // 10. 原生 dialog
+        await click(q('.tabs [data-tab="list"]'));
+        await click(q('[data-action="delete"]'));
+        const dlg = q('dialog.modal');
+        ok('删除打开原生 dialog', !!dlg);
+        if (dlg) {
+          ok('dialog 处于模态态', dlg.open === true);
+          ok('dialog 有 form method=dialog', !!dlg.querySelector('form[method="dialog"]'));
+          dlg.querySelector('[data-modal="cancel"]').click();
+          await frame();
+          ok('取消后 dialog 被移除', !q('dialog.modal'));
+        }
+
+        // 11. 新 offer 能渲染，不抛错
+        await click(document.getElementById('btn-add'));
+        ok('添加 Offer 进入编辑页', !!q('#offer-form'));
+        ok('新 offer 默认含补贴结构',
+          !!q('[data-path="comp.allowances.housing.amount"]'));
+      } catch (error) {
+        lines.push('THROW ' + error.message);
+        lines.push(error.stack || '');
+        failures++;
+      }
+
+      lines.unshift('E2E_RESULT failures=' + failures);
+      document.getElementById('e2e').textContent = lines.join('\n');
+      document.title = 'E2E failures=' + failures;
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+# Offer 对比看板 · systemd 用户服务模板
+# 安装： ./install-service.sh
+[Unit]
+Description=Offer 对比看板（本地文件存储）
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/offer-dashboard
+ExecStart=/usr/bin/python3 %h/offer-dashboard/serve.py --port 8000
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

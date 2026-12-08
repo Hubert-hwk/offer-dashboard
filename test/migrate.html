@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>v1 数据迁移测试</title>
+  <link rel="stylesheet" href="../styles.css">
+  <script>
+    // 模拟 1.x 版本写入 localStorage 的数据结构（补贴是纯数字、没有新字段）
+    const v1 = {
+      app: 'offer-dashboard', version: '1.0.0', savedAt: '2026-11-20T07:30:00.000Z',
+      offers: [{
+        id: 'legacy-1', company: '旧版公司', title: '前端', level: 'P6', city: '北京',
+        department: '平台', manager: '张三', workMode: 'hybrid', flexNote: '', workContent: '',
+        interviewRounds: '', interviewNotes: '', deadline: '2026-12-20', status: 'offered',
+        isSample: false, createdAt: '2026-11-01T00:00:00.000Z', updatedAt: '2026-11-20T00:00:00.000Z',
+        comp: {
+          monthlyBase: 32000, salaryMonths: 16, bonusMode: 'months', bonusMonths: 3, bonusFixed: 0,
+          signOn: 50000, signOnInstallments: 0, signOnClawbackYears: 1,
+          equityType: 'rsu', equityTotal: 300000, equityYears: 4, equityCliffYears: 1,
+          vesting: [25, 25, 25, 25],
+          allowances: { housing: 1500, meal: 600, transport: 300, phone: 100, other: 0 },
+          oneTimeAllowance: 10000, housingFundPersonalPct: 12, housingFundCompanyPct: 12,
+          socialBaseMode: 'actual', socialBaseManual: 0, sideInsurance: 'yes', sideInsuranceNote: '',
+          vacationDays: 10,
+          perks: { meal: true, shuttle: false, gym: true, checkup: true, snacks: true },
+          perksNote: '', workHours: '10-7-5', overtime: '', weeklyHours: 45,
+          optionStrike: 0, nonCompete: '', notes: ''
+        }
+      }],
+      settings: { specialDeductionMonthly: 0, basePreset: 'custom', baseMin: null, baseMax: null }
+    };
+    localStorage.setItem('offer-dashboard.v1', JSON.stringify(v1));
+  </script>
+</head>
+<body>
+  <header class="app-header"><div class="header-actions">
+    <button id="btn-theme" class="btn icon-btn"><span class="theme-icon">◐</span><span class="theme-label">系统</span></button>
+    <button id="btn-add">+</button><button id="btn-export">导出</button><button id="btn-import">导入</button>
+    <input id="import-file" type="file" hidden>
+  </div></header>
+  <nav class="tabs"><button class="tab" data-tab="list">列表</button></nav>
+  <main id="app" class="app-main"></main>
+  <div id="toast"></div><div id="modal-root"></div>
+  <pre id="mig"></pre>
+  <script>document.startViewTransition = undefined;</script>
+  <script src="../config.js"></script>
+  <script src="../util.js"></script>
+  <script src="../calc.js"></script>
+  <script src="../store.js"></script>
+  <script src="../ui.js"></script>
+  <script src="../app.js"></script>
+  <script>
+    (function () {
+      const out = [];
+      let bad = 0;
+      function ok(name, cond, detail) {
+        out.push((cond ? 'PASS ' : 'FAIL ') + name + (cond ? '' : ' :: ' + (detail || '')));
+        if (!cond) bad++;
+      }
+      const offer = window.ODApp.state.offers[0];
+      const c = offer.comp;
+      ok('读取到旧 offer', offer && offer.company === '旧版公司');
+      ok('补贴升级为对象', c.allowances && typeof c.allowances.housing === 'object', typeof c.allowances.housing);
+      ok('房补金额保留', c.allowances.housing.amount === 1500, String(c.allowances.housing.amount));
+      ok('旧补贴默认按月', c.allowances.housing.unit === 'month', c.allowances.housing.unit);
+      ok('旧补贴默认长期', c.allowances.housing.years === 0, String(c.allowances.housing.years));
+      ok('旧补贴默认为现金计税', c.allowances.housing.kind === 'cashTax',
+        String(c.allowances.housing.kind));
+      ok('新字段 startYear 有默认值', typeof c.startYear === 'number' && c.startYear > 2000,
+        String(c.startYear));
+      ok('新增字段有默认值', c.bonusRatioPct === 12 && c.equityCurrency === 'CNY' && c.raisePct === 0);
+      ok('设置补了年工作日', window.ODApp.state.settings.workdaysPerYear === 250,
+        String(window.ODApp.state.settings.workdaysPerYear));
+      ok('页面正常渲染', !!document.querySelector('.offer-card'));
+      ok('卡片显示时薪', /时薪/.test(document.body.textContent));
+      const calc = window.ODCalc.computeOffer(offer, window.ODApp.state.settings);
+      ok('计算不返回 NaN', isFinite(calc.firstYear.grossTotal) && calc.firstYear.grossTotal > 0,
+        String(calc.firstYear.grossTotal));
+      ok('三档情景都有值', ['pessimistic', 'neutral', 'optimistic'].every(function (k) {
+        return isFinite(calc.scenarios[k].firstYear.netAnnual);
+      }));
+      out.unshift('MIGRATE_RESULT failures=' + bad);
+      document.getElementById('mig').textContent = out.join('\n');
+    })();
+  </script>
+</body>
+</html>

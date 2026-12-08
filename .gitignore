@@ -1,0 +1,19 @@
+# 依赖（本项目目前为纯静态，无 npm 依赖，预留）
+node_modules/
+package-lock.json
+
+# 系统 / 编辑器
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
+
+# 本地临时文件
+*.log
+tmp/
+
+# 本地数据（含薪资信息，不提交）
+data/
+.server.pid
+.server.log
