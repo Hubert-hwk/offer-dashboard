@@ -96,6 +96,7 @@ body {
   text-align: start;
   /* 中文断行与数字对齐 */
   overflow-wrap: break-word;
+  overflow-x: clip;
   font-variant-numeric: tabular-nums;
 }
 
@@ -298,6 +299,7 @@ code {
 
 .app-main {
   max-width: var(--maxw);
+  min-width: 0;
   margin-inline: auto;
   padding: var(--sp-5) clamp(var(--sp-4), 4vw, var(--sp-6)) var(--sp-7);
 }
@@ -370,12 +372,13 @@ code {
 
 .offer-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18.5rem), 1fr));
   gap: var(--sp-4);
 }
 
 .offer-card {
   container-type: inline-size;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
